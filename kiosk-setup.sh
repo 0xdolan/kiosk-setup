@@ -103,7 +103,7 @@ configure_lightdm_autologin() {
 }
 
 configure_lxde_autostart() {
-    AUTOSTART_DIR="/home/$KIOSK_USER/.config/lxsession"
+    AUTOSTART_DIR="/home/$KIOSK_USER/.config/lxpanel"
     LXDE_PROFILE=$(ls "$AUTOSTART_DIR" 2>/dev/null | grep LXDE | head -n 1)
     AUTOSTART_FILE="$AUTOSTART_DIR/$LXDE_PROFILE/autostart"
     
