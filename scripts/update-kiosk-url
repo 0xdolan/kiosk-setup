@@ -1,0 +1,75 @@
+#!/bin/bash
+set -euo pipefail
+
+KIOSK_CONF=/etc/kiosk/kiosk.conf
+
+if [[ $EUID -ne 0 ]]; then
+    echo "This script must be run as root" >&2
+    exit 1
+fi
+
+NEW_URL="${1:-}"
+if [[ -z "$NEW_URL" ]]; then
+    read -r -p "Enter kiosk URL: " NEW_URL
+fi
+
+if [[ -z "$NEW_URL" ]]; then
+    echo "URL must not be empty" >&2
+    exit 1
+fi
+
+if ! [[ "$NEW_URL" =~ ^https?:// ]]; then
+    echo "URL must start with http:// or https://" >&2
+    exit 1
+fi
+
+install -d /etc/kiosk
+printf 'KIOSK_URL=%s\n' "$NEW_URL" > "$KIOSK_CONF"
+
+KIOSK_USER=kiosk
+if [[ -f /etc/lightdm/lightdm.conf ]]; then
+    KIOSK_USER=$(grep -m1 '^autologin-user=' /etc/lightdm/lightdm.conf | cut -d= -f2 || true)
+    KIOSK_USER=${KIOSK_USER:-kiosk}
+fi
+
+if ! id "$KIOSK_USER" &>/dev/null; then
+    echo "ERROR: kiosk user '${KIOSK_USER}' not found" >&2
+    exit 1
+fi
+
+KIOSK_UID=$(id -u "$KIOSK_USER")
+RUNTIME_DIR="/run/user/${KIOSK_UID}"
+KIOSK_HOME=$(eval echo "~${KIOSK_USER}")
+
+restart_chromium() {
+    sudo -u "$KIOSK_USER" pkill -f '/usr/local/bin/kiosk-chromium.sh' 2>/dev/null || true
+    sudo -u "$KIOSK_USER" pkill -x chromium 2>/dev/null || true
+    sudo -u "$KIOSK_USER" pkill -x chromium-browser 2>/dev/null || true
+    sleep 1
+
+    if [[ -S "${RUNTIME_DIR}/bus" ]]; then
+        if sudo -u "$KIOSK_USER" \
+            XDG_RUNTIME_DIR="$RUNTIME_DIR" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=${RUNTIME_DIR}/bus" \
+            systemctl --user restart kiosk.service; then
+            return 0
+        fi
+    fi
+
+    sudo -u "$KIOSK_USER" \
+        env DISPLAY=:0 "XAUTHORITY=${KIOSK_HOME}/.Xauthority" \
+        nohup /usr/local/bin/kiosk-chromium.sh >/dev/null 2>&1 &
+}
+
+if [[ -S "${RUNTIME_DIR}/bus" ]] || pgrep -u "$KIOSK_USER" -x Xorg >/dev/null 2>&1; then
+    if restart_chromium; then
+        echo "Updated ${KIOSK_CONF} and restarted Chromium"
+        exit 0
+    fi
+    echo "Updated ${KIOSK_CONF} but Chromium restart failed" >&2
+    journalctl -t kiosk-chromium -n 20 --no-pager >&2 || true
+    exit 1
+fi
+
+echo "Updated ${KIOSK_CONF}. Kiosk session is not active; reboot to apply." >&2
+echo "  sudo reboot" >&2
