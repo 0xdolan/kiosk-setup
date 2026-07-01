@@ -1,0 +1,4 @@
+# Copy to /etc/kiosk/kiosk.conf (chmod 644)
+# Or run: sudo update-kiosk-url https://your-url.example/page
+
+KIOSK_URL=https://example.com/kiosk
