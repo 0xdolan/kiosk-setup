@@ -46,7 +46,7 @@ sudo adduser kiosk
 1. **Clone the repository**:
 
    ```bash
-   git clone git@gitlab.corp.vancouveronthenet.com:quality/kiosk-setup.git
+   git clone https://github.com/0xdolan/kiosk-setup.git
    cd kiosk-setup
    ```
 
